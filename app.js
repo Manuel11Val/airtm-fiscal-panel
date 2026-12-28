@@ -36,13 +36,7 @@ const fmtNum = (n) => Number(n || 0).toLocaleString("es-ES", { minimumFractionDi
 
 function setStatus(msg, tone = "info") {
   const el = document.getElementById("load-status");
-  const colors = {
-    ok: "text-emerald-400 border-emerald-500/30 bg-emerald-500/10",
-    warn: "text-amber-300 border-amber-500/30 bg-amber-500/10",
-    err: "text-rose-400 border-rose-500/30 bg-rose-500/10",
-    info: "text-sky-300 border-sky-500/30 bg-sky-500/10",
-  };
-  el.className = `text-xs px-3 py-2 rounded-lg border ${colors[tone] || colors.info}`;
+  el.className = `status-banner ${tone || "info"}`;
   el.textContent = msg;
 }
 
@@ -134,22 +128,28 @@ function renderMonthlyChart() {
   const step = cw / data.length;
   const barW = Math.min(44, step * 0.62);
 
-  let svg = `<svg viewBox="0 0 ${w} ${h}" class="w-full min-w-[520px] h-auto select-none">`;
+  let svg = `<svg viewBox="0 0 ${w} ${h}" class="w-full min-w-[520px] h-auto select-none">
+    <defs>
+      <linearGradient id="appleBarGrad" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="#2997ff" stop-opacity="0.95"/>
+        <stop offset="100%" stop-color="#30d158" stop-opacity="0.72"/>
+      </linearGradient>
+    </defs>`;
   [0, 0.25, 0.5, 0.75, 1].forEach(f => {
     const y = padT + ch * (1 - f);
-    svg += `<line x1="${padL}" y1="${y}" x2="${w - padR}" y2="${y}" stroke="#1e293b" stroke-dasharray="3,3" />`;
-    svg += `<text x="${padL - 8}" y="${y + 4}" text-anchor="end" font-size="11" fill="#94a3b8">${Math.round(maxG * f)}€</text>`;
+    svg += `<line x1="${padL}" y1="${y}" x2="${w - padR}" y2="${y}" stroke="var(--chart-grid)" stroke-dasharray="3,3" />`;
+    svg += `<text x="${padL - 8}" y="${y + 4}" text-anchor="end" font-size="11" fill="var(--muted)">${Math.round(maxG * f)}€</text>`;
   });
 
   data.forEach((d, i) => {
     const x = padL + i * step + (step - barW) / 2;
-    const bh = Math.max(2, (Math.max(0, d.gananciaEur) / maxG) * ch);
+    const bh = Math.max(3, (Math.max(0, d.gananciaEur) / maxG) * ch);
     const y = padT + ch - bh;
     const label = d.mes.slice(5);
     svg += `
       <g class="cursor-pointer month-bar" data-idx="${i}">
-        <rect x="${x}" y="${y}" width="${barW}" height="${bh}" rx="4" fill="#38bdf8" opacity="0.9" />
-        <text x="${x + barW / 2}" y="${h - 10}" text-anchor="middle" font-size="11" fill="#94a3b8">${label}</text>
+        <rect x="${x}" y="${y}" width="${barW}" height="${bh}" rx="6" fill="url(#appleBarGrad)" />
+        <text x="${x + barW / 2}" y="${h - 10}" text-anchor="middle" font-size="11" fill="var(--muted)">${label}</text>
       </g>`;
   });
   svg += `</svg>`;
@@ -173,11 +173,11 @@ function renderRentaWeb() {
   const t = currentAudit.totals;
   document.getElementById("renta-assets-body").innerHTML = currentAudit.byAsset.map(a => `
     <tr>
-      <td class="py-2 pr-3 font-semibold text-sky-300">${a.asset}</td>
-      <td class="py-2 px-3 text-right">${a.ops}</td>
-      <td class="py-2 px-3 text-right">${fmtEur(a.ventaEur)}</td>
-      <td class="py-2 px-3 text-right text-slate-400">${fmtEur(a.compraEur)}</td>
-      <td class="py-2 pl-3 text-right font-semibold text-emerald-400">${fmtEur(a.gananciaEur)}</td>
+      <td class="font-semibold c-blue">${a.asset}</td>
+      <td class="tr">${a.ops}</td>
+      <td class="tr">${fmtEur(a.ventaEur)}</td>
+      <td class="tr c-muted">${fmtEur(a.compraEur)}</td>
+      <td class="tr font-semibold c-green">${fmtEur(a.gananciaEur)}</td>
     </tr>`).join("");
 
   document.getElementById("box-0027").textContent =
@@ -189,30 +189,30 @@ function renderRentaWeb() {
 function renderFlujos() {
   document.getElementById("table-eur").innerHTML = currentAudit.methodsEur.map(m => `
     <tr>
-      <td class="py-2 pr-2 font-sans text-slate-200">${m.name}</td>
-      <td class="py-2 px-2 text-right text-emerald-400">${fmtNum(m.inAmt)}</td>
-      <td class="py-2 px-2 text-right text-slate-400">${fmtNum(m.outAmt)}</td>
-      <td class="py-2 pl-2 text-right">${m.inOps + m.outOps}</td>
+      <td class="font-sans">${m.name}</td>
+      <td class="tr c-green">${fmtNum(m.inAmt)}</td>
+      <td class="tr c-muted">${fmtNum(m.outAmt)}</td>
+      <td class="tr">${m.inOps + m.outOps}</td>
     </tr>`).join("");
 
   document.getElementById("table-pen").innerHTML = currentAudit.methodsPen.map(m => `
     <tr>
-      <td class="py-2 pr-2 font-sans text-slate-200">${m.name}</td>
-      <td class="py-2 px-2 text-right text-amber-300">${fmtNum(m.outAmt)}</td>
-      <td class="py-2 px-2 text-right text-slate-400">${fmtNum(m.inAmt)}</td>
-      <td class="py-2 pl-2 text-right">${m.inOps + m.outOps}</td>
+      <td class="font-sans">${m.name}</td>
+      <td class="tr c-orange">${fmtNum(m.outAmt)}</td>
+      <td class="tr c-muted">${fmtNum(m.inAmt)}</td>
+      <td class="tr">${m.inOps + m.outOps}</td>
     </tr>`).join("");
 
   document.getElementById("table-monthly").innerHTML = currentAudit.monthly.map(d => `
     <tr>
-      <td class="py-2 pr-2 font-semibold">${d.mes}</td>
-      <td class="py-2 px-2 text-right">${d.ops}</td>
-      <td class="py-2 px-2 text-right">${fmtNum(d.ventaEur)}</td>
-      <td class="py-2 px-2 text-right text-slate-400">${fmtNum(d.compraEur)}</td>
-      <td class="py-2 px-2 text-right font-semibold text-emerald-400">+${fmtNum(d.gananciaEur)}</td>
-      <td class="py-2 px-2 text-right">${fmtNum(d.eurIn)}</td>
-      <td class="py-2 px-2 text-right text-slate-400">${fmtNum(d.eurOut)}</td>
-      <td class="py-2 pl-2 text-right text-amber-300">${fmtNum(d.penOut)}</td>
+      <td class="font-semibold">${d.mes}</td>
+      <td class="tr">${d.ops}</td>
+      <td class="tr">${fmtNum(d.ventaEur)}</td>
+      <td class="tr c-muted">${fmtNum(d.compraEur)}</td>
+      <td class="tr font-semibold c-green">+${fmtNum(d.gananciaEur)}</td>
+      <td class="tr">${fmtNum(d.eurIn)}</td>
+      <td class="tr c-muted">${fmtNum(d.eurOut)}</td>
+      <td class="tr c-orange">${fmtNum(d.penOut)}</td>
     </tr>`).join("");
 }
 
@@ -227,11 +227,11 @@ function renderTarifasFijas() {
     const [method, op] = key.split("|");
     return `
       <tr>
-        <td class="py-2 pr-3 font-sans">${method}</td>
-        <td class="py-2 px-3">${op}</td>
-        <td class="py-2 pl-3 text-right">
+        <td class="font-sans">${method}</td>
+        <td>${op}</td>
+        <td class="tr">
           <input type="number" step="0.05" min="0" data-key="${key}" value="${val.toFixed(2)}"
-            class="fee-input w-24 text-right bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs font-mono text-slate-100" />
+            class="fee-input apple-input w-24 tr mono" />
         </td>
       </tr>`;
   }).join("");
@@ -315,11 +315,11 @@ function initChecklist() {
   try { saved = JSON.parse(localStorage.getItem(STORAGE_CHECKS_KEY) || "{}"); } catch (e) {}
   const render = () => {
     document.getElementById("checklist-items").innerHTML = CHECKLIST.map(c => `
-      <label class="flex items-start gap-3 p-3 rounded-lg border border-slate-800 bg-slate-950/60 cursor-pointer hover:border-slate-700">
-        <input type="checkbox" data-id="${c.id}" ${saved[c.id] ? "checked" : ""} class="mt-0.5 accent-sky-400" />
+      <label class="scenario-box flex items-start gap-3 cursor-pointer">
+        <input type="checkbox" data-id="${c.id}" ${saved[c.id] ? "checked" : ""} class="mt-0.5 accent-[var(--blue)]" />
         <div class="text-xs">
-          <div class="font-semibold ${saved[c.id] ? "line-through text-slate-500" : "text-slate-100"}">${c.title}</div>
-          <div class="text-slate-400 mt-0.5">${c.desc}</div>
+          <div class="font-semibold ${saved[c.id] ? "line-through c-muted" : ""}">${c.title}</div>
+          <div class="c-muted mt-0.5">${c.desc}</div>
         </div>
       </label>`).join("");
     const done = CHECKLIST.filter(c => saved[c.id]).length;
@@ -338,17 +338,22 @@ function initChecklist() {
 // Init DOM events tras pasar Supabase Auth + Face ID
 document.addEventListener("DOMContentLoaded", () => {
   const bootFiscalApp = () => {
-    // Tabs
-    const tabs = document.querySelectorAll(".tab-btn");
+    // Theme toggle (sincronizado con AirTM Pro)
+    const themeBtn = document.getElementById("theme-toggle");
+    if (themeBtn) {
+      themeBtn.addEventListener("click", () => {
+        const cur = document.documentElement.getAttribute("data-theme") || "dark";
+        const next = cur === "dark" ? "light" : "dark";
+        document.documentElement.setAttribute("data-theme", next);
+        try { localStorage.setItem("airtm_theme_mode", next); } catch (e) {}
+      });
+    }
+
+    // Tabs (desktop segmented + mobile capsule dock)
+    const tabs = document.querySelectorAll(".tab-btn, .capsule-btn");
     const panels = document.querySelectorAll(".tab-panel");
     const setTab = (id) => {
-      tabs.forEach(b => {
-        const act = b.dataset.tab === id;
-        b.classList.toggle("border-sky-400", act);
-        b.classList.toggle("text-sky-400", act);
-        b.classList.toggle("border-transparent", !act);
-        b.classList.toggle("text-slate-400", !act);
-      });
+      tabs.forEach(b => b.classList.toggle("is-active", b.dataset.tab === id));
       panels.forEach(p => p.classList.toggle("hidden", p.id !== "tab-" + id));
     };
     tabs.forEach(b => b.addEventListener("click", () => setTab(b.dataset.tab)));
