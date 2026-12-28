@@ -3,6 +3,8 @@
 const STORAGE_FEES_KEY = "airtm_fiscal_fixed_fees_v1";
 const STORAGE_CHECKS_KEY = "airtm_fiscal_checks_v1";
 const STORAGE_DRIVE_KEY = "airtm_fiscal_drive_url_v1";
+const DEFAULT_DRIVE_FOLDER_URL = "https://drive.google.com/drive/folders/16PcRZSyKysY83fTNMk_MQokC8mzQqijS";
+const DEFAULT_APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzl7Nx6d-2pienbXOpN5qwlcNjcxAMnXY5ihVdByvR5tuNO2WKUqbOqdMb9qQxCTaW1/exec";
 
 const CHECKLIST = [
   { id: "c1", title: "Exportar CSV definitivo de Airtm hasta el 31/12", desc: "Al cerrar diciembre, descarga el historial completo del año y arrástralo aquí." },
@@ -384,25 +386,29 @@ document.addEventListener("DOMContentLoaded", () => {
       reader.readAsText(f, "utf-8");
     });
 
-    // Drive/Apps Script/Sheets URL loader (guardado solo en localStorage de tu navegador)
+    // Drive/Apps Script auto-sync (misma carpeta que AirTM Pro, se ejecuta solo tras Face ID / Supabase Auth)
     const urlInput = document.getElementById("drive-url-input");
     const openDriveBtn = document.getElementById("btn-open-drive");
     const syncDriveHref = (val) => {
       const v = (val || "").trim();
-      if (openDriveBtn) openDriveBtn.href = v.startsWith("http") ? v : "https://drive.google.com";
+      if (!openDriveBtn) return;
+      if (v.includes("drive.google.com")) openDriveBtn.href = v;
+      else openDriveBtn.href = DEFAULT_DRIVE_FOLDER_URL;
     };
+    let activeSyncUrl = DEFAULT_APPS_SCRIPT_URL;
     try {
       const savedUrl = localStorage.getItem(STORAGE_DRIVE_KEY);
-      if (savedUrl) {
-        urlInput.value = savedUrl;
-        syncDriveHref(savedUrl);
-        loadFromUrl(savedUrl);
-      }
+      if (savedUrl && savedUrl.trim()) activeSyncUrl = savedUrl.trim();
     } catch (e) {}
+    urlInput.value = activeSyncUrl;
+    syncDriveHref(activeSyncUrl);
+    loadFromUrl(activeSyncUrl);
+
     urlInput.addEventListener("input", () => syncDriveHref(urlInput.value));
     document.getElementById("btn-load-url").addEventListener("click", () => {
-      syncDriveHref(urlInput.value);
-      loadFromUrl(urlInput.value);
+      const target = urlInput.value.trim() || DEFAULT_APPS_SCRIPT_URL;
+      syncDriveHref(target);
+      loadFromUrl(target);
     });
 
     // Year selector
