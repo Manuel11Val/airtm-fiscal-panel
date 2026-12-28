@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Panel Fiscal Airtm — España (AEAT) & Perú (SUNAT)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-[#07090e] text-slate-100 antialiased min-h-screen">
+  <div class="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+    <!-- Header -->
+    <header class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 pb-4 border-b border-slate-800">
+      <div>
+        <div class="flex items-center gap-2 text-xs font-medium text-sky-400 uppercase tracking-wider">
+          <span>Panel Fiscal & Contable Airtm</span>
+          <span>•</span>
+          <span>100% Privado en tu Navegador</span>
+        </div>
+        <h1 class="text-2xl font-bold mt-1">Auditoría Fiscal — España (AEAT) & Perú (SUNAT)</h1>
+        <p id="header-sub" class="text-xs text-slate-400 mt-1">
+          Sube tu activity-history.csv o pega tu enlace CSV para calcular FIFO, IRPF y trazabilidad bancaria al instante.
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <select id="year-select" class="bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs font-semibold text-slate-100">
+          <option value="2026">2026</option>
+        </select>
+        <span id="badge-saldo" class="px-2.5 py-1 rounded-full text-xs font-mono bg-slate-900 border border-slate-800 text-emerald-400">
+          Saldo FIFO: --
+        </span>
+        <span id="badge-721" class="px-2.5 py-1 rounded-full text-xs font-medium bg-slate-900 border border-slate-800 text-sky-400">
+          Modelo 721: --
+        </span>
+      </div>
+    </header>
+
+    <!-- Barra de Carga de CSV / Enlace Drive-Sheets -->
+    <section class="bg-[#0d111a] border border-slate-800 rounded-xl p-4 space-y-3">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-3 items-center">
+        <label id="drop-zone" class="lg:col-span-5 flex items-center justify-center gap-2 border-2 border-dashed border-slate-700 hover:border-sky-400 rounded-lg px-4 py-3 cursor-pointer transition-colors">
+          <span class="text-xs font-semibold text-slate-200">📂 Arrastra tu <code class="text-sky-400">activity-history.csv</code> o haz clic</span>
+          <input id="csv-file-input" type="file" accept=".csv" class="hidden" />
+        </label>
+
+        <div class="lg:col-span-7 flex flex-col sm:flex-row gap-2">
+          <input id="drive-url-input" type="url" placeholder="O pega enlace de Google Sheets (publicado como CSV) o URL CSV..."
+            class="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-100 placeholder-slate-500" />
+          <button id="btn-load-url" class="px-4 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-bold shrink-0">
+            Cargar enlace
+          </button>
+          <a id="btn-open-drive" href="https://drive.google.com" target="_blank" rel="noopener"
+            class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold text-center shrink-0">
+            Abrir Drive ↗
+          </a>
+        </div>
+      </div>
+      <div id="load-status" class="text-xs px-3 py-2 rounded-lg border text-sky-300 border-sky-500/30 bg-sky-500/10">
+        Listo: arrastra tu CSV de Airtm (tus datos nunca salen de tu navegador) o abre tu carpeta de Drive de Airtm Pro.
+      </div>
+    </section>
+
+    <!-- Empty State -->
+    <div id="empty-state" class="bg-[#0d111a] border border-slate-800 rounded-xl p-10 text-center space-y-2">
+      <div class="text-3xl">🧾</div>
+      <h2 class="text-base font-bold">Carga tu historial de Airtm para ver tu panel fiscal completo</h2>
+      <p class="text-xs text-slate-400 max-w-lg mx-auto">
+        Al subir tu <code>activity-history.csv</code> se calculará automáticamente el FIFO en euros, tu cuota estimada de IRPF (con mínimo personal de 5.550 €), las casillas de Renta WEB y el desglose con tus tarifas fijas de Airtm Pro.
+      </p>
+    </div>
+
+    <!-- Dashboard Content (hidden until CSV loaded) -->
+    <div id="dashboard-content" class="hidden space-y-6">
+      <!-- Tabs -->
+      <nav class="flex gap-2 overflow-x-auto whitespace-nowrap border-b border-slate-800 pb-1">
+        <button data-tab="resumen" class="tab-btn px-3.5 py-2 text-xs font-semibold border-b-2 transition-colors">1. Resumen & Simulador IRPF</button>
+        <button data-tab="renta" class="tab-btn px-3.5 py-2 text-xs font-semibold border-b-2 transition-colors">2. Renta WEB (Copiar y Pegar)</button>
+        <button data-tab="flujos" class="tab-btn px-3.5 py-2 text-xs font-semibold border-b-2 transition-colors">3. Flujos Bancarios (EUR & PEN)</button>
+        <button data-tab="tarifas" class="tab-btn px-3.5 py-2 text-xs font-semibold border-b-2 transition-colors">4. Tarifas Fijas (Airtm Pro)</button>
+        <button data-tab="legal" class="tab-btn px-3.5 py-2 text-xs font-semibold border-b-2 transition-colors">5. Base Legal & Checklist</button>
+      </nav>
+
+      <!-- TAB 1: RESUMEN -->
+      <section id="tab-resumen" class="tab-panel space-y-6">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          <div class="bg-[#0d111a] border border-slate-800 rounded-xl p-4">
+            <div class="text-xs text-slate-400">Ganancia Patrimonial FIFO</div>
+            <div id="kpi-ganancia" class="text-2xl font-bold font-mono text-emerald-400 mt-1">--</div>
+            <div id="kpi-ops" class="text-xs text-slate-400 mt-1">--</div>
+          </div>
+          <div class="bg-[#0d111a] border border-slate-800 rounded-xl p-4">
+            <div class="text-xs text-slate-400">Cuota IRPF Estimada (ES)</div>
+            <div id="kpi-cuota" class="text-2xl font-bold font-mono text-sky-400 mt-1">--</div>
+            <div class="text-xs text-slate-400 mt-1">Con mínimo personal 5.550 € (art. 56.2)</div>
+          </div>
+          <div class="bg-[#0d111a] border border-slate-800 rounded-xl p-4">
+            <div class="text-xs text-slate-400">Entradas Bancos España</div>
+            <div id="kpi-eur-in" class="text-2xl font-bold font-mono mt-1">--</div>
+            <div id="kpi-eur-sub" class="text-xs text-slate-400 mt-1">--</div>
+          </div>
+          <div class="bg-[#0d111a] border border-slate-800 rounded-xl p-4">
+            <div class="text-xs text-slate-400">Salidas Bancos Perú</div>
+            <div id="kpi-pen-out" class="text-2xl font-bold font-mono text-amber-300 mt-1">--</div>
+            <div id="kpi-pen-sub" class="text-xs text-slate-400 mt-1">--</div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div class="lg:col-span-5 bg-[#0d111a] border border-slate-800 rounded-xl p-4 space-y-4">
+            <h2 class="text-sm font-bold">Simulador IRPF España (Modelo 100)</h2>
+            <div class="space-y-3 text-xs">
+              <div>
+                <div class="flex justify-between mb-1"><span class="text-slate-400">Otros ingresos España (sueldo/beca)</span><span id="val-otros" class="font-mono font-semibold">0 €</span></div>
+                <input id="sim-otros" type="range" min="0" max="15000" step="250" value="0" class="w-full accent-sky-400" />
+              </div>
+              <div>
+                <div class="flex justify-between mb-1"><span class="text-slate-400">Comisiones bancarias deducibles</span><span id="val-gastos" class="font-mono font-semibold">0 €</span></div>
+                <input id="sim-gastos" type="range" min="0" max="500" step="10" value="0" class="w-full accent-sky-400" />
+              </div>
+              <div>
+                <div class="flex justify-between mb-1"><span class="text-slate-400">Ajuste tipo de cambio BCE (%)</span><span id="val-bce" class="font-mono font-semibold">0.0%</span></div>
+                <input id="sim-bce" type="range" min="-5" max="5" step="0.5" value="0" class="w-full accent-sky-400" />
+              </div>
+            </div>
+            <div class="pt-3 border-t border-slate-800 space-y-1.5 text-xs">
+              <div class="flex justify-between"><span class="text-slate-400">Base del Ahorro ajustada:</span><span id="out-base-ahorro" class="font-mono">--</span></div>
+              <div class="flex justify-between"><span class="text-slate-400">Mínimo personal aplicado (Art. 56.2):</span><span id="out-minimo" class="font-mono text-emerald-400">--</span></div>
+              <div class="flex justify-between"><span class="text-slate-400">Base gravable efectiva:</span><span id="out-gravable" class="font-mono">--</span></div>
+              <div class="flex justify-between pt-2 border-t border-slate-800 text-sm font-bold"><span>Cuota estimada:</span><span id="out-cuota" class="font-mono text-sky-400">--</span></div>
+            </div>
+          </div>
+
+          <div class="lg:col-span-7 bg-[#0d111a] border border-slate-800 rounded-xl p-4 space-y-3">
+            <h2 class="text-sm font-bold">Comparativa de criterios fiscales</h2>
+            <div class="p-3 rounded-lg border border-emerald-500/40 bg-emerald-500/5">
+              <div class="flex justify-between text-xs font-bold text-emerald-400"><span>A. Ganancia Patrimonial + Mínimo Personal (RECOMENDADO)</span><span id="comp-a" class="font-mono">--</span></div>
+              <p class="text-xs text-slate-400 mt-1">Doctrina DGT (V0808-18 / V2831-21): compraventa con capital propio en Casillas 1800–1814. Sin alta ni cuota de autónomo.</p>
+            </div>
+            <div class="p-3 rounded-lg border border-amber-500/30 bg-amber-500/5">
+              <div class="flex justify-between text-xs font-bold text-amber-300"><span>B. Cálculo incompleto sin mínimo personal (19% directo)</span><span id="comp-b" class="font-mono">--</span></div>
+              <p class="text-xs text-slate-400 mt-1">Solo ocurriría si ya tuvieras un sueldo aparte en España que consumiera los 5.550 € de mínimo personal.</p>
+            </div>
+            <div class="p-3 rounded-lg border border-rose-500/30 bg-rose-500/5">
+              <div class="flex justify-between text-xs font-bold text-rose-400"><span>C. Alta como Autónomo (RETA + Actividad Económica)</span><span class="font-mono">~1.050 – 3.000 €/año</span></div>
+              <p class="text-xs text-slate-400 mt-1">Cuota mensual de Seguridad Social (~80 €/mes tarifa plana 1er año) + modelos trimestrales. Solo aplica con estructura empresarial a terceros.</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-[#0d111a] border border-slate-800 rounded-xl p-4 space-y-3">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <h2 class="text-sm font-bold">Evolución Mensual de Ganancia Neta FIFO (EUR)</h2>
+            <span id="month-badge" class="text-xs font-mono bg-slate-950 border border-slate-800 px-3 py-1 rounded-lg">--</span>
+          </div>
+          <div id="monthly-chart" class="w-full overflow-x-auto"></div>
+        </div>
+      </section>
+
+      <!-- TAB 2: RENTA WEB -->
+      <section id="tab-renta" class="tab-panel hidden space-y-4">
+        <div class="bg-[#0d111a] border border-slate-800 rounded-xl p-4 space-y-4">
+          <div>
+            <h2 class="text-sm font-bold">Casillas 1800 – 1814 (Transmisión o permuta de monedas virtuales)</h2>
+            <p class="text-xs text-slate-400 mt-1">Agrupado por criptomoneda listo para copiar en Renta WEB. Guarda el CSV detallado como respaldo.</p>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs text-left border-collapse">
+              <thead>
+                <tr class="border-b border-slate-800 text-slate-400">
+                  <th class="py-2 pr-3">Criptomoneda</th>
+                  <th class="py-2 px-3 text-right">Ops</th>
+                  <th class="py-2 px-3 text-right">Valor Transmisión (€)</th>
+                  <th class="py-2 px-3 text-right">Valor Adquisición FIFO (€)</th>
+                  <th class="py-2 pl-3 text-right">Ganancia / Pérdida (€)</th>
+                </tr>
+              </thead>
+              <tbody id="renta-assets-body" class="divide-y divide-slate-800 font-mono"></tbody>
+            </table>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2">
+            <div class="p-3 rounded-lg bg-slate-950 border border-slate-800 text-xs">
+              <div class="font-bold text-sky-400">Casilla 0027 — Intereses Cuenta de Inversiones</div>
+              <div id="box-0027" class="font-mono text-slate-200 mt-1">--</div>
+            </div>
+            <div class="p-3 rounded-lg bg-slate-950 border border-slate-800 text-xs">
+              <div class="font-bold text-sky-400">Casilla 0304 — Recompensas Airtm</div>
+              <div id="box-0304" class="font-mono text-slate-200 mt-1">--</div>
+            </div>
+          </div>
+          <div class="flex flex-wrap gap-3 pt-2">
+            <button id="btn-dl-detail" class="px-4 py-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-bold">
+              ⬇️ Descargar detalle_fifo.csv (respaldo AEAT)
+            </button>
+            <button id="btn-dl-monthly" class="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-semibold">
+              ⬇️ Descargar resumen_mensual.csv
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: FLUJOS -->
+      <section id="tab-flujos" class="tab-panel hidden space-y-4">
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div class="bg-[#0d111a] border border-slate-800 rounded-xl p-4 space-y-2">
+            <h2 class="text-sm font-bold">🇪🇸 Cuentas en Europa (EUR) — AEAT</h2>
+            <div class="overflow-x-auto">
+              <table class="w-full text-xs text-left border-collapse">
+                <thead><tr class="border-b border-slate-800 text-slate-400"><th class="py-2 pr-2">Método</th><th class="py-2 px-2 text-right">Entradas €</th><th class="py-2 px-2 text-right">Salidas €</th><th class="py-2 pl-2 text-right">Ops</th></tr></thead>
+                <tbody id="table-eur" class="divide-y divide-slate-800 font-mono"></tbody>
+              </table>
+            </div>
+          </div>
+          <div class="bg-[#0d111a] border border-slate-800 rounded-xl p-4 space-y-2">
+            <h2 class="text-sm font-bold">🇵🇪 Cuentas en Perú (PEN) — SUNAT</h2>
+            <div class="overflow-x-auto">
+              <table class="w-full text-xs text-left border-collapse">
+                <thead><tr class="border-b border-slate-800 text-slate-400"><th class="py-2 pr-2">Banco / App</th><th class="py-2 px-2 text-right">Salidas S/</th><th class="py-2 px-2 text-right">Entradas S/</th><th class="py-2 pl-2 text-right">Ops</th></tr></thead>
+                <tbody id="table-pen" class="divide-y divide-slate-800 font-mono"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-[#0d111a] border border-slate-800 rounded-xl p-4 space-y-2">
+          <h2 class="text-sm font-bold">Detalle Mensual Completo</h2>
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs text-left border-collapse">
+              <thead>
+                <tr class="border-b border-slate-800 text-slate-400">
+                  <th class="py-2 pr-2">Mes</th><th class="py-2 px-2 text-right">Ops</th><th class="py-2 px-2 text-right">Venta €</th>
+                  <th class="py-2 px-2 text-right">Compra €</th><th class="py-2 px-2 text-right">Ganancia €</th>
+                  <th class="py-2 px-2 text-right">EUR Ent.</th><th class="py-2 px-2 text-right">EUR Sal.</th><th class="py-2 pl-2 text-right">PEN Sal.</th>
+                </tr>
+              </thead>
+              <tbody id="table-monthly" class="divide-y divide-slate-800 font-mono"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 4: TARIFAS FIJAS -->
+      <section id="tab-tarifas" class="tab-panel hidden space-y-4">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="bg-[#0d111a] border border-slate-800 rounded-xl p-4">
+            <div class="text-xs text-slate-400">Comisión Variable CSV (Peer Comm)</div>
+            <div id="fee-var" class="text-xl font-bold font-mono mt-1">--</div>
+          </div>
+          <div class="bg-[#0d111a] border border-slate-800 rounded-xl p-4">
+            <div class="text-xs text-slate-400">Cuota Fija Airtm Pro (Estimada)</div>
+            <div id="fee-fix" class="text-xl font-bold font-mono text-sky-400 mt-1">--</div>
+          </div>
+          <div class="bg-[#0d111a] border border-slate-800 rounded-xl p-4">
+            <div class="text-xs text-slate-400">Total Operativo (Var + Fija)</div>
+            <div id="fee-tot" class="text-xl font-bold font-mono text-emerald-400 mt-1">--</div>
+          </div>
+        </div>
+
+        <div class="bg-[#0d111a] border border-slate-800 rounded-xl p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <div>
+              <h2 class="text-sm font-bold">Tarifas Fijas sincronizadas con Airtm Pro Analytics</h2>
+              <p class="text-xs text-slate-400">Editables (se guardan en tu navegador). El cálculo FIFO fiscal ya incluye automáticamente todo margen real.</p>
+            </div>
+            <button id="btn-reset-fees" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold">Restaurar defaults</button>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs text-left border-collapse">
+              <thead><tr class="border-b border-slate-800 text-slate-400"><th class="py-2 pr-3">Método</th><th class="py-2 px-3">Operación</th><th class="py-2 pl-3 text-right">Cuota Fija (USD)</th></tr></thead>
+              <tbody id="fees-editor-body" class="divide-y divide-slate-800 font-mono"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 5: LEGAL & CHECKLIST -->
+      <section id="tab-legal" class="tab-panel hidden space-y-4">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs text-slate-300 leading-relaxed">
+          <div class="bg-[#0d111a] border border-slate-800 rounded-xl p-4 space-y-1.5">
+            <h3 class="text-sm font-bold text-sky-400">1. Doctrina DGT (V0808-18 a V2232-25)</h3>
+            <p>Operar cripto/P2P con <strong>capital propio</strong> sin estructura empresarial a terceros <strong>no es actividad económica</strong> (art. 27.1 LIRPF / art. 79 TRLRHL). Tributa como Ganancia/Pérdida Patrimonial en Base del Ahorro por método FIFO.</p>
+          </div>
+          <div class="bg-[#0d111a] border border-slate-800 rounded-xl p-4 space-y-1.5">
+            <h3 class="text-sm font-bold text-sky-400">2. AEAT Modelo 100 & Modelo 721</h3>
+            <p><strong>Art. 96 LIRPF:</strong> Obligatorio declarar si las ganancias sin retención superan 1.000 €/año. <strong>Art. 56.2:</strong> El mínimo personal de 5.550 € aplica a la Base del Ahorro sin Base General. <strong>Modelo 721:</strong> Solo si a 31/12 superas 50.000 € en cripto en el extranjero.</p>
+          </div>
+          <div class="bg-[#0d111a] border border-slate-800 rounded-xl p-4 space-y-1.5">
+            <h3 class="text-sm font-bold text-sky-400">3. Remesas de Padres (Art. 142 CC) & RD 1155/2024</h3>
+            <p>Dinero de padres para manutención/estudios es obligación de alimentos (<strong>no es donación ni renta</strong>). Si excediera, Andalucía bonifica el 99% del ISD (escritura pública > 5.000 € y Modelo 651). Estancia por estudios (RD 1155/2024 art. 57) permite hasta 30 h/semana.</p>
+          </div>
+          <div class="bg-[#0d111a] border border-slate-800 rounded-xl p-4 space-y-1.5">
+            <h3 class="text-sm font-bold text-sky-400">4. SUNAT Perú (Art. 7 LIR & ITF)</h3>
+            <p>Más de 183 días fuera de Perú en 12 meses implica condición de <strong>No Domiciliado</strong> desde el 1 de enero del año siguiente. Guarda constancias bancarias de tus padres y lista de cambios a amigos para prevenir alertas de incremento patrimonial no justificado.</p>
+          </div>
+        </div>
+
+        <div class="bg-[#0d111a] border border-slate-800 rounded-xl p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-bold">Checklist de Respaldos</h2>
+            <span id="check-progress" class="text-xs font-mono text-sky-400">0 / 6</span>
+          </div>
+          <div id="checklist-items" class="space-y-2"></div>
+        </div>
+      </section>
+    </div>
+
+  </div>
+
+  <script src="fifo-engine.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

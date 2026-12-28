@@ -1,0 +1,13 @@
+# Datos personales y CSVs (nunca subir al repositorio)
+*.csv
+*.xlsx
+*.pdf
+.env
+.streamlit/secrets.toml
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.DS_Store
