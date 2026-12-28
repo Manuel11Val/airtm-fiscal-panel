@@ -280,32 +280,51 @@ async function loadFromUrl(url) {
   }
 
   setStatus("Sincronizando CSV desde enlace...", "info");
+  const decodeAppsScriptData = (rawData) => {
+    const str = String(rawData || "").trim();
+    // Si ya parece CSV en texto plano
+    if (str.includes("Created At (UTC)") || str.includes("Transaction ID")) return str;
+    // Si viene en Base64 (formato estándar de Apps Script en AirTM Pro)
+    const cleanB64 = str.replace(/^data:[^,]+,/, "").replace(/\s+/g, "");
+    const bin = atob(cleanB64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new TextDecoder("utf-8").decode(bytes);
+  };
+
   const tryRead = async (u) => {
     const resp = await fetch(u, { redirect: "follow", cache: "no-store" });
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     const text = await resp.text();
     if (text.trim().startsWith("{")) {
       const parsed = JSON.parse(text);
-      if (parsed && typeof parsed.data === "string") return parsed.data;
       if (parsed && parsed.error) throw new Error(parsed.error);
+      if (parsed && typeof parsed.data === "string") {
+        return {
+          csvText: decodeAppsScriptData(parsed.data),
+          fileName: parsed.fileName || parsed.name || "Google Drive (Apps Script)",
+        };
+      }
     }
-    return text;
+    return { csvText: text, fileName: "enlace externo" };
   };
 
   try {
-    const csvText = await tryRead(fetchUrl);
-    loadCsvText(csvText, isAppsScript ? "Google Drive (Apps Script)" : "enlace externo");
+    const { csvText, fileName } = await tryRead(fetchUrl);
+    loadCsvText(csvText, fileName);
   } catch (err) {
     if (isAppsScript) {
       try {
         const proxyUrl = `https://api.allorigins.win/raw?url=${encodeURIComponent(fetchUrl)}`;
-        const csvText = await tryRead(proxyUrl);
-        loadCsvText(csvText, "Google Drive (respaldo)");
+        const { csvText, fileName } = await tryRead(proxyUrl);
+        loadCsvText(csvText, `${fileName} (respaldo)`);
         return;
-      } catch (_) {}
+      } catch (proxyErr) {
+        console.warn("Respaldo AllOrigins falló:", proxyErr);
+      }
     }
     setStatus(
-      "No se pudo descargar desde ese enlace (bloqueo CORS o URL no válida). Usa tu enlace de Apps Script, Google Sheets publicado como CSV, o arrastra el archivo CSV directamente.",
+      `No se pudo descargar desde el enlace (${err.message || "error de red"}). Puedes arrastrar el archivo CSV directamente.`,
       "warn"
     );
   }
