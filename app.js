@@ -260,14 +260,14 @@ function downloadCsv(filename, rows) {
   URL.revokeObjectURL(a.href);
 }
 
-// Cargar desde enlace de Google Sheets (CSV publicado) o URL directa CSV
+// Cargar desde Apps Script de Drive (igual que AirTM Pro), Google Sheets CSV o URL directa
 async function loadFromUrl(url) {
   const cleanUrl = (url || "").trim();
   if (!cleanUrl) return;
   try { localStorage.setItem(STORAGE_DRIVE_KEY, cleanUrl); } catch (e) {}
 
   let fetchUrl = cleanUrl;
-  // Si es link de Google Sheets, convertir a export=csv automáticamente
+  const isAppsScript = cleanUrl.includes("script.google.com/macros/s/");
   const sheetMatch = cleanUrl.match(/docs\.google\.com\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/);
   if (sheetMatch && !cleanUrl.includes("output=csv") && !cleanUrl.includes("format=csv")) {
     fetchUrl = `https://docs.google.com/spreadsheets/d/${sheetMatch[1]}/export?format=csv`;
@@ -277,15 +277,33 @@ async function loadFromUrl(url) {
     fetchUrl = `https://drive.google.com/uc?export=download&id=${fileMatch[1]}`;
   }
 
-  setStatus("Descargando CSV desde enlace...", "info");
-  try {
-    const resp = await fetch(fetchUrl);
+  setStatus("Sincronizando CSV desde enlace...", "info");
+  const tryRead = async (u) => {
+    const resp = await fetch(u, { redirect: "follow", cache: "no-store" });
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     const text = await resp.text();
-    loadCsvText(text, "enlace externo");
+    if (text.trim().startsWith("{")) {
+      const parsed = JSON.parse(text);
+      if (parsed && typeof parsed.data === "string") return parsed.data;
+      if (parsed && parsed.error) throw new Error(parsed.error);
+    }
+    return text;
+  };
+
+  try {
+    const csvText = await tryRead(fetchUrl);
+    loadCsvText(csvText, isAppsScript ? "Google Drive (Apps Script)" : "enlace externo");
   } catch (err) {
+    if (isAppsScript) {
+      try {
+        const proxyUrl = `https://api.allorigins.win/raw?url=${encodeURIComponent(fetchUrl)}`;
+        const csvText = await tryRead(proxyUrl);
+        loadCsvText(csvText, "Google Drive (respaldo)");
+        return;
+      } catch (_) {}
+    }
     setStatus(
-      "Google Drive bloquea descargas directas por CORS en navegador. Usa un enlace de Google Sheets publicado como CSV o arrastra el archivo CSV directamente (toma 1 segundo).",
+      "No se pudo descargar desde ese enlace (bloqueo CORS o URL no válida). Usa tu enlace de Apps Script, Google Sheets publicado como CSV, o arrastra el archivo CSV directamente.",
       "warn"
     );
   }
@@ -317,91 +335,104 @@ function initChecklist() {
   render();
 }
 
-// Init DOM events
+// Init DOM events tras pasar Supabase Auth + Face ID
 document.addEventListener("DOMContentLoaded", () => {
-  // Tabs
-  const tabs = document.querySelectorAll(".tab-btn");
-  const panels = document.querySelectorAll(".tab-panel");
-  const setTab = (id) => {
-    tabs.forEach(b => {
-      const act = b.dataset.tab === id;
-      b.classList.toggle("border-sky-400", act);
-      b.classList.toggle("text-sky-400", act);
-      b.classList.toggle("border-transparent", !act);
-      b.classList.toggle("text-slate-400", !act);
+  const bootFiscalApp = () => {
+    // Tabs
+    const tabs = document.querySelectorAll(".tab-btn");
+    const panels = document.querySelectorAll(".tab-panel");
+    const setTab = (id) => {
+      tabs.forEach(b => {
+        const act = b.dataset.tab === id;
+        b.classList.toggle("border-sky-400", act);
+        b.classList.toggle("text-sky-400", act);
+        b.classList.toggle("border-transparent", !act);
+        b.classList.toggle("text-slate-400", !act);
+      });
+      panels.forEach(p => p.classList.toggle("hidden", p.id !== "tab-" + id));
+    };
+    tabs.forEach(b => b.addEventListener("click", () => setTab(b.dataset.tab)));
+    setTab("resumen");
+
+    // File input + drag/drop
+    const fileInput = document.getElementById("csv-file-input");
+    fileInput.addEventListener("change", (e) => {
+      const f = e.target.files[0];
+      if (!f) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => loadCsvText(ev.target.result, f.name);
+      reader.readAsText(f, "utf-8");
     });
-    panels.forEach(p => p.classList.toggle("hidden", p.id !== "tab-" + id));
+
+    const dropZone = document.getElementById("drop-zone");
+    ["dragenter", "dragover"].forEach(ev => dropZone.addEventListener(ev, (e) => {
+      e.preventDefault(); dropZone.classList.add("border-sky-400", "bg-sky-500/10");
+    }));
+    ["dragleave", "drop"].forEach(ev => dropZone.addEventListener(ev, (e) => {
+      e.preventDefault(); dropZone.classList.remove("border-sky-400", "bg-sky-500/10");
+    }));
+    dropZone.addEventListener("drop", (e) => {
+      const f = e.dataTransfer.files[0];
+      if (!f) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => loadCsvText(ev.target.result, f.name);
+      reader.readAsText(f, "utf-8");
+    });
+
+    // Drive/Apps Script/Sheets URL loader (guardado solo en localStorage de tu navegador)
+    const urlInput = document.getElementById("drive-url-input");
+    const openDriveBtn = document.getElementById("btn-open-drive");
+    const syncDriveHref = (val) => {
+      const v = (val || "").trim();
+      if (openDriveBtn) openDriveBtn.href = v.startsWith("http") ? v : "https://drive.google.com";
+    };
+    try {
+      const savedUrl = localStorage.getItem(STORAGE_DRIVE_KEY);
+      if (savedUrl) {
+        urlInput.value = savedUrl;
+        syncDriveHref(savedUrl);
+        loadFromUrl(savedUrl);
+      }
+    } catch (e) {}
+    urlInput.addEventListener("input", () => syncDriveHref(urlInput.value));
+    document.getElementById("btn-load-url").addEventListener("click", () => {
+      syncDriveHref(urlInput.value);
+      loadFromUrl(urlInput.value);
+    });
+
+    // Year selector
+    document.getElementById("year-select").addEventListener("change", (e) => {
+      selectedYear = e.target.value;
+      recomputeAndRender();
+    });
+
+    // Simulator sliders
+    ["sim-otros", "sim-gastos", "sim-bce"].forEach(id => {
+      document.getElementById(id).addEventListener("input", updateSimulator);
+    });
+
+    // Export CSVs
+    document.getElementById("btn-dl-detail").addEventListener("click", () => {
+      if (currentAudit) downloadCsv(`detalle_fifo_${selectedYear}.csv`, currentAudit.detailRows);
+    });
+    document.getElementById("btn-dl-monthly").addEventListener("click", () => {
+      if (currentAudit) downloadCsv(`resumen_mensual_${selectedYear}.csv`, currentAudit.monthly);
+    });
+
+    // Reset fees
+    document.getElementById("btn-reset-fees").addEventListener("click", () => {
+      fixedFees = { ...FIXED_FEE_DEFAULTS };
+      saveFixedFees();
+      recomputeAndRender();
+    });
+
+    initChecklist();
   };
-  tabs.forEach(b => b.addEventListener("click", () => setTab(b.dataset.tab)));
-  setTab("resumen");
 
-  // File input + drag/drop
-  const fileInput = document.getElementById("csv-file-input");
-  fileInput.addEventListener("change", (e) => {
-    const f = e.target.files[0];
-    if (!f) return;
-    const reader = new FileReader();
-    reader.onload = (ev) => loadCsvText(ev.target.result, f.name);
-    reader.readAsText(f, "utf-8");
-  });
-
-  const dropZone = document.getElementById("drop-zone");
-  ["dragenter", "dragover"].forEach(ev => dropZone.addEventListener(ev, (e) => {
-    e.preventDefault(); dropZone.classList.add("border-sky-400", "bg-sky-500/10");
-  }));
-  ["dragleave", "drop"].forEach(ev => dropZone.addEventListener(ev, (e) => {
-    e.preventDefault(); dropZone.classList.remove("border-sky-400", "bg-sky-500/10");
-  }));
-  dropZone.addEventListener("drop", (e) => {
-    const f = e.dataTransfer.files[0];
-    if (!f) return;
-    const reader = new FileReader();
-    reader.onload = (ev) => loadCsvText(ev.target.result, f.name);
-    reader.readAsText(f, "utf-8");
-  });
-
-  // Drive/Sheets URL loader (guardado solo en localStorage de tu navegador)
-  const urlInput = document.getElementById("drive-url-input");
-  const openDriveBtn = document.getElementById("btn-open-drive");
-  const syncDriveHref = (val) => {
-    const v = (val || "").trim();
-    if (openDriveBtn) openDriveBtn.href = v.startsWith("http") ? v : "https://drive.google.com";
-  };
-  try {
-    const savedUrl = localStorage.getItem(STORAGE_DRIVE_KEY);
-    if (savedUrl) { urlInput.value = savedUrl; syncDriveHref(savedUrl); }
-  } catch (e) {}
-  urlInput.addEventListener("input", () => syncDriveHref(urlInput.value));
-  document.getElementById("btn-load-url").addEventListener("click", () => {
-    syncDriveHref(urlInput.value);
-    loadFromUrl(urlInput.value);
-  });
-
-  // Year selector
-  document.getElementById("year-select").addEventListener("change", (e) => {
-    selectedYear = e.target.value;
-    recomputeAndRender();
-  });
-
-  // Simulator sliders
-  ["sim-otros", "sim-gastos", "sim-bce"].forEach(id => {
-    document.getElementById(id).addEventListener("input", updateSimulator);
-  });
-
-  // Export CSVs
-  document.getElementById("btn-dl-detail").addEventListener("click", () => {
-    if (currentAudit) downloadCsv(`detalle_fifo_${selectedYear}.csv`, currentAudit.detailRows);
-  });
-  document.getElementById("btn-dl-monthly").addEventListener("click", () => {
-    if (currentAudit) downloadCsv(`resumen_mensual_${selectedYear}.csv`, currentAudit.monthly);
-  });
-
-  // Reset fees
-  document.getElementById("btn-reset-fees").addEventListener("click", () => {
-    fixedFees = { ...FIXED_FEE_DEFAULTS };
-    saveFixedFees();
-    recomputeAndRender();
-  });
-
-  initChecklist();
+  if (typeof window.runAirtmAuthGate === "function") {
+    window.runAirtmAuthGate("AirTM Fiscal Panel", bootFiscalApp);
+  } else {
+    document.documentElement.classList.remove("auth-gate-pending");
+    bootFiscalApp();
+  }
 });
